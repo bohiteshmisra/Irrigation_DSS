@@ -131,4 +131,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/*.zip out/*.sha256 --title "Irrigation DSS $GITHUB_REF_NAME" --notes-file docs/RELEASE_NOTES.md
+        run: |
+          # the release may already exist when the tag was made on the Releases page
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Irrigation DSS $GITHUB_REF_NAME" --notes-file docs/RELEASE_NOTES.md
+          gh release upload "$GITHUB_REF_NAME" out/*.zip out/*.sha256 --clobber

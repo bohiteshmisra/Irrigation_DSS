@@ -11,7 +11,7 @@ It helps officers answer five questions: is water reaching the tail, where the w
 ## Install on Windows
 
 1. Install [Python 3.12 (64-bit)](https://www.python.org/downloads/windows/) for all users, and [PostgreSQL](https://www.postgresql.org/download/windows/) 14 or later with the PostGIS bundle from StackBuilder.
-2. Download `Irrigation_DSS-<version>-windows-x64.zip` from [Releases](../../releases) and extract it.
+2. Get the installation package `Irrigation_DSS-<version>-windows-x64.zip` and extract it. It is attached to each [release](../../releases), and to each successful run under [Actions](../../actions) as `windows-package`. A clone of this repository also works if the server has internet access and Node.js 22.
 3. In PowerShell, opened as administrator, in the extracted folder:
 
    ```powershell
@@ -21,7 +21,7 @@ It helps officers answer five questions: is water reaching the tail, where the w
 
 4. Open http://localhost:8080. Demo user names and their password are in `C:\IrrigationDSS\demo-users.txt`.
 
-The package needs no internet access on the server. For HTTPS through IIS, updates, backup and restore, see the [Windows deployment guide](docs/INSTALL_WINDOWS.md).
+The package itself needs no internet access on the server. For HTTPS through IIS, updates, backup and restore, see the [Windows deployment guide](docs/INSTALL_WINDOWS.md).
 
 ## Documents
 
@@ -53,4 +53,4 @@ $env:IDSS_COOKIE_SECURE = "false"
 cd frontend; npm ci; npm run dev
 ```
 
-Tests use a separate database whose name must end in `_test`: set `IDSS_TEST_DATABASE_URL`, then run `python -m pytest`. Each push to `main` runs the tests, a full installation, IIS publishing, backup, restore and update on Windows Server 2022. A tag such as `v1.0.1` also publishes the installation package as a release.
+Tests use a separate database whose name must end in `_test`: set `IDSS_TEST_DATABASE_URL`, then run `python -m pytest`. Each push to `main` runs the tests, a full installation, IIS publishing, backup, restore and update on Windows Server 2022. Creating a release with a tag such as `v1.0.0` on the Releases page attaches the installation package to it.
