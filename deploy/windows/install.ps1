@@ -56,6 +56,7 @@ if ($pw.Length -lt 12 -or @($kinds).Count -lt 3 -or $pw.ToLower().Contains($Admi
 trap { Write-Host "Installation stopped. To start again, delete $InstallDir and drop the database '$DbName' if they were created, then run install.ps1." -ForegroundColor Red; break }
 
 $pg = @('-h', $PgHost, '-p', "$PgPort", '-U', $PgSuperUser, '-v', 'ON_ERROR_STOP=1', '-X', '-q')
+$callerPw = $env:PGPASSWORD
 $env:PGPASSWORD = Plain $PgSuperPassword
 try {
     $ver = Get-NativeText "$PgBin\psql.exe" ($pg + @('-d', 'postgres', '-Atc', 'show server_version_num')) 'Connecting to PostgreSQL'
@@ -82,7 +83,7 @@ try {
     if ($code -ne 0) { throw "Creating the database user failed: $out" }
     Invoke-Native "$PgBin\createdb.exe" @('-h', $PgHost, '-p', "$PgPort", '-U', $PgSuperUser, '-O', $role, '-E', 'UTF8', '-T', 'template0', $DbName) 'Creating the database' -Quiet
     Invoke-Native "$PgBin\psql.exe" ($pg + @('-d', $DbName, '-c', 'create extension if not exists postgis')) 'Adding PostGIS' -Quiet
-} finally { $env:PGPASSWORD = $null }
+} finally { $env:PGPASSWORD = $callerPw }
 
 Step 'Writing settings'
 Push-Location "$app\backend"

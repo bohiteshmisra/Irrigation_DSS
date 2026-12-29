@@ -21,6 +21,7 @@ if (-not $PgSuperPassword) { $PgSuperPassword = Read-Host "Password of the Postg
 $stamp = Get-Date -Format yyyyMMdd_HHmmss
 $new = "$($db.Name)_new_$stamp"; $kept = "$($db.Name)_before_$stamp"
 $c = @('-h', $db.Host, '-p', $db.Port, '-U', $PgSuperUser)
+$callerPw = $env:PGPASSWORD
 $env:PGPASSWORD = (New-Object Net.NetworkCredential('', $PgSuperPassword)).Password
 try {
     Step 'Restoring into a new database'
@@ -30,7 +31,7 @@ try {
     Stop-Dss
     $q = "select pg_terminate_backend(pid) from pg_stat_activity where datname='$($db.Name)' and pid <> pg_backend_pid()"
     Invoke-Native "$bin\psql.exe" ($c + @('-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres', '-c', $q, '-c', "alter database $($db.Name) rename to $kept", '-c', "alter database $new rename to $($db.Name)")) 'Switching databases' -Quiet
-} finally { $env:PGPASSWORD = $null }
+} finally { $env:PGPASSWORD = $callerPw }
 if (Test-Path "$BackupDir\data.zip") { Expand-Archive "$BackupDir\data.zip" "$InstallDir\data" -Force }
 $bk = Read-EnvFile "$BackupDir\settings.env"
 if ($bk['IDSS_SECRET_KEY'] -ne $cfg['IDSS_SECRET_KEY']) {
