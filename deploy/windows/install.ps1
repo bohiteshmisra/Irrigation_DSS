@@ -48,6 +48,12 @@ if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyCon
 Assert-Package $src
 if (-not $PgSuperPassword) { $PgSuperPassword = Read-Host "Password of the PostgreSQL user $PgSuperUser" -AsSecureString }
 if (-not $AdminPassword) { $AdminPassword = Read-Host "New password for the portal administrator '$AdminUser' (12+ characters)" -AsSecureString }
+$pw = Plain $AdminPassword
+$kinds = @($pw -cmatch '[a-z]', $pw -cmatch '[A-Z]', $pw -match '\d', $pw -match '[^a-zA-Z0-9]') | Where-Object { $_ }
+if ($pw.Length -lt 12 -or @($kinds).Count -lt 3 -or $pw.ToLower().Contains($AdminUser.ToLower())) {
+    throw 'The administrator password needs 12 or more characters and three of: lower case, upper case, digit, symbol. It must not contain the user name.' }
+# from here on the script makes changes, so say how to start again if a later step fails
+trap { Write-Host "Installation stopped. To start again, delete $InstallDir and drop the database '$DbName' if they were created, then run install.ps1." -ForegroundColor Red; break }
 
 $pg = @('-h', $PgHost, '-p', "$PgPort", '-U', $PgSuperUser, '-v', 'ON_ERROR_STOP=1', '-X', '-q')
 $env:PGPASSWORD = Plain $PgSuperPassword
@@ -96,7 +102,7 @@ Protect-Path "$InstallDir\backups" ''
 
 Step 'Creating tables and reference data'
 $env:IDSS_ENV_FILE = $envFile; $env:PYTHONUTF8 = '1'
-$env:IDSS_ADMIN_PASSWORD = Plain $AdminPassword
+$env:IDSS_ADMIN_PASSWORD = $pw
 Push-Location "$app\backend"
 try {
     Invoke-Native $py @('-m', 'app.manage', 'migrate') 'Database migration' -Quiet

@@ -65,7 +65,7 @@ jobs:
           $p = (Get-ChildItem C:\package -Directory)[0].FullName
           "PKG=$p" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           $pg = ConvertTo-SecureString 'root' -AsPlainText -Force
-          $ad = ConvertTo-SecureString 'Ci-Admin-Test-2026' -AsPlainText -Force
+          $ad = ConvertTo-SecureString 'Ci-Portal-Test-2026' -AsPlainText -Force
           & "$p\deploy\windows\install.ps1" -WithDemoData -PythonExe (Get-Command python).Source -PgBin "$env:PGROOT\bin" -PgSuperPassword $pg -AdminPassword $ad -Workers 2
           Get-CimInstance Win32_Service -Filter "Name like 'IrrigationDSS%'" | Format-Table Name, State, StartName
 

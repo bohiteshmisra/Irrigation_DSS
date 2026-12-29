@@ -104,6 +104,8 @@ def _load(request: Request, db: Session) -> Ctx:
     if not user or not user.active:
         raise HTTPException(401, "Account disabled")
     unit = db.get(IrrigationUnit, user.unit_id)
+    # give the connection back before the endpoint is scheduled; holding it here can starve the pool under load
+    db.commit()
     return Ctx(user, unit.path, unit.name_en, ROLES[user.role], s)
 
 
