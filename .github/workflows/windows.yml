@@ -31,7 +31,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $svc = Get-Service 'postgresql*' | Select-Object -First 1
-          Set-Service $svc.Name -StartupType Manual; Start-Service $svc.Name
+          Set-Service $svc.Name -StartupType Manual
           $major = $env:PGROOT -replace '.*\\(\d+)$', '$1'
           "PostgreSQL $major at $env:PGROOT"
           $page = (Invoke-WebRequest "https://download.osgeo.org/postgis/windows/pg$major/" -UseBasicParsing).Content
@@ -41,6 +41,7 @@ jobs:
           Expand-Archive "$env:RUNNER_TEMP\postgis.zip" "$env:RUNNER_TEMP\postgis"
           $d = Get-ChildItem "$env:RUNNER_TEMP\postgis" -Directory | Select-Object -First 1
           foreach ($x in 'bin', 'lib', 'share') { Copy-Item "$($d.FullName)\$x\*" "$env:PGROOT\$x" -Recurse -Force }
+          Start-Service $svc.Name
           & "$env:PGROOT\bin\createdb.exe" -U postgres -h 127.0.0.1 idss_test
           if ($LASTEXITCODE) { exit 1 }
 
