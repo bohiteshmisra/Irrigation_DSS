@@ -200,9 +200,10 @@ def no_aadhaar(*vals):
 # ---------- builders: parsed row -> model values ----------
 def b_admin(r, L):
     p = r.pop("parent_lgd", None)
-    if p and p not in L._c.setdefault("new_admin", set()):
+    new = L._c.setdefault("new_admin", set())  # parents may come earlier in the same file
+    if p and p not in new:
         L.admin(p, None)
-    L._c["new_admin"].add(r["lgd_code"])
+    new.add(r["lgd_code"])
     return {**r, "_parent": p}
 
 
@@ -693,7 +694,7 @@ def commit(db, batch: m.ImportBatch) -> dict:
         cond = [getattr(model, k).is_(None) if v.get(k) is None else getattr(model, k) == v[k] for k in key]
         o = db.scalar(select(model).where(*cond))
         if o is None:
-            o = model(**v)
+            o = model(**v, **({"path": "pending"} if kind == "irrigation_units" else {}))
             db.add(o)
             new += 1
         else:
@@ -705,7 +706,6 @@ def commit(db, batch: m.ImportBatch) -> dict:
             parent = db.scalar(select(model).where(getattr(model, fld) == r["_parent"])) if r["_parent"] else None
             o.parent_id = parent.id if parent else None
             if kind == "irrigation_units":
-                o.path = o.path or "pending"
                 db.flush()
                 old, o.path = o.path, f"{parent.path if parent else '/'}{o.id}/"
                 if old not in ("pending", o.path):  # the unit moved: carry the units below it along

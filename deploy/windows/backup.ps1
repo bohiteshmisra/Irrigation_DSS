@@ -14,7 +14,7 @@ Protect-Path $dir ''
 $callerPw = $env:PGPASSWORD
 $env:PGPASSWORD = $db.Password
 try {
-    Invoke-Native "$bin\pg_dump.exe" @('-h', $db.Host, '-p', $db.Port, '-U', $db.User, '-Fc', '-f', "$dir\database.dump", $db.Name) 'Database backup' -Quiet
+    Invoke-Native "$bin\pg_dump.exe" @('-w', '-h', $db.Host, '-p', $db.Port, '-U', $db.User, '-Fc', '-f', "$dir\database.dump", $db.Name) 'Database backup' -Quiet
     Invoke-Native "$bin\pg_restore.exe" @('--list', '-f', "$dir\contents.txt", "$dir\database.dump") 'Checking the backup' -Quiet
 } catch { Remove-Item $dir -Recurse -Force; throw } finally { $env:PGPASSWORD = $callerPw }
 if (Get-ChildItem "$InstallDir\data" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1) { Compress-Archive "$InstallDir\data\*" "$dir\data.zip" }

@@ -20,7 +20,7 @@ if (-not $Force -and (Read-Host "Replace the live data with the backup $(Split-P
 if (-not $PgSuperPassword) { $PgSuperPassword = Read-Host "Password of the PostgreSQL user $PgSuperUser" -AsSecureString }
 $stamp = Get-Date -Format yyyyMMdd_HHmmss
 $new = "$($db.Name)_new_$stamp"; $kept = "$($db.Name)_before_$stamp"
-$c = @('-h', $db.Host, '-p', $db.Port, '-U', $PgSuperUser)
+$c = @('-w', '-h', $db.Host, '-p', $db.Port, '-U', $PgSuperUser)
 $callerPw = $env:PGPASSWORD
 $env:PGPASSWORD = (New-Object Net.NetworkCredential('', $PgSuperPassword)).Password
 try {

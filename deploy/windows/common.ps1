@@ -51,8 +51,9 @@ function Read-EnvFile([string]$Path) {
 }
 
 function Get-DbInfo($Settings) {
-    if ($Settings['IDSS_DATABASE_URL'] -notmatch '^postgresql\+psycopg://([^:]+):([^@]+)@([^:/]+):(\d+)/(.+)$') { throw 'IDSS_DATABASE_URL in .env could not be read' }
-    return @{ User = $Matches[1]; Password = $Matches[2]; Host = $Matches[3]; Port = $Matches[4]; Name = $Matches[5] }
+    $m = [regex]::Match("$($Settings['IDSS_DATABASE_URL'])", '^postgresql\+psycopg://([^:]+):([^@]+)@([^:/]+):(\d+)/(.+)$')
+    if (-not $m.Success) { throw 'IDSS_DATABASE_URL in .env could not be read' }
+    return @{ User = $m.Groups[1].Value; Password = $m.Groups[2].Value; Host = $m.Groups[3].Value; Port = $m.Groups[4].Value; Name = $m.Groups[5].Value }
 }
 
 # Only administrators and the service account may read secrets and backups.

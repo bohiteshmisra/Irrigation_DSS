@@ -58,6 +58,7 @@ def solve(canals: list[ServiceCanal], supply: list[float], capacity: dict[str, f
     for u, k in enumerate(active):
         c[U(u)] = k.weight / total
         c[ST(u, 0):ST(u, D - 1) + 1] = 1e-4  # avoid needless opening and closing
+    turn = lambda k: k.q_max * p.min_flow_ratio * p.min_open_run_days * k.efficiency * DAY * 1.001
     r_, c_, v_, lo, hi, names = [], [], [], [], [], []
 
     def row(terms, l, h, name):
@@ -68,7 +69,8 @@ def solve(canals: list[ServiceCanal], supply: list[float], capacity: dict[str, f
     for u, k in enumerate(active):
         vol = k.efficiency * DAY
         row([(Q(u, d), vol) for d in range(D)] + [(U(u), 1)], k.demand_m3, np.inf, ("demand", k.code))
-        row([(Q(u, d), vol) for d in range(D)], -np.inf, k.demand_m3 * 1.02, ("no_excess", k.code))
+        # the smallest possible turn may exceed a small demand; it is still allowed, or the canal could never open
+        row([(Q(u, d), vol) for d in range(D)], -np.inf, max(k.demand_m3 * 1.02, turn(k)), ("no_excess", k.code))
         for d in range(D):
             row([(Q(u, d), 1), (X(u, d), -k.q_max)], -np.inf, 0, ("canal_max", k.code))
             row([(Q(u, d), 1), (X(u, d), -k.q_max * p.min_flow_ratio)], 0, np.inf, ("canal_min", k.code))
@@ -99,7 +101,8 @@ def solve(canals: list[ServiceCanal], supply: list[float], capacity: dict[str, f
         for u, k in enumerate(active):
             sat = [(Q(u, d), k.efficiency * DAY / k.demand_m3) for d in range(D)]
             row(sat + [(L, -1)], 0, np.inf, ("floor", k.code))
-            row(sat + [(L, -1)], -np.inf, p.fairness_tolerance, ("fairness", k.code))
+            if turn(k) <= k.demand_m3 * 1.02:
+                row(sat + [(L, -1)], -np.inf, p.fairness_tolerance, ("fairness", k.code))
     A = coo_matrix((v_, (r_, c_)), shape=(len(lo), nv)).tocsr()
     lb, ub = np.zeros(nv), np.full(nv, np.inf)
     ub[:nx] = 1
@@ -131,7 +134,7 @@ def solve(canals: list[ServiceCanal], supply: list[float], capacity: dict[str, f
         got = sum(q) * DAY * k.efficiency
         out.append({"code": k.code, "position": round(k.position, 3), "group": "head" if u in head else "tail",
                     "demand_m3": round(k.demand_m3), "delivered_m3": round(got),
-                    "unmet_m3": round(max(k.demand_m3 - got, 0)), "satisfaction": round(min(got / k.demand_m3, 1), 4),
+                    "unmet_m3": round(max(k.demand_m3 - got, 0)), "excess_m3": round(max(got - k.demand_m3 * 1.02, 0)), "satisfaction": round(min(got / k.demand_m3, 1), 4),
                     "weight": k.weight, "q_max": k.q_max, "days_open": sum(v > 0 for v in q), "discharge": q})
     daily = [round(float(sum(x[Q(u, d)] * f for u, f in reaches[source])), 4) for d in range(D)]
     grp = lambda g: round(sum(o["delivered_m3"] for o in out if o["group"] == g)

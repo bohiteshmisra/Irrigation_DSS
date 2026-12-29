@@ -93,6 +93,7 @@ jobs:
         run: python deploy/windows/ci_smoke.py https://dss.test C:\IrrigationDSS\demo-users.txt --ca "$env:RUNNER_TEMP\dss.pem"
 
       - name: Back up, change data, restore, update
+        timeout-minutes: 12
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -100,10 +101,10 @@ jobs:
           $psql = "$env:PGROOT\bin\psql.exe"
           & "$env:PKG\deploy\windows\backup.ps1"
           $b = (Get-ChildItem C:\IrrigationDSS\backups -Directory | Sort-Object Name | Select-Object -Last 1).FullName
-          $before = & $psql -h 127.0.0.1 -U postgres -d idss -Atc 'select count(*) from gauge_reading'
-          & $psql -h 127.0.0.1 -U postgres -d idss -qc 'delete from gauge_reading'
+          $before = & $psql -w -h 127.0.0.1 -U postgres -d idss -Atc 'select count(*) from gauge_reading'
+          & $psql -w -h 127.0.0.1 -U postgres -d idss -qc 'delete from gauge_reading'
           & "$env:PKG\deploy\windows\restore.ps1" -BackupDir $b -PgSuperPassword $pg -Force
-          $after = & $psql -h 127.0.0.1 -U postgres -d idss -Atc 'select count(*) from gauge_reading'
+          $after = & $psql -w -h 127.0.0.1 -U postgres -d idss -Atc 'select count(*) from gauge_reading'
           "Gauge readings before $before, after restore $after"
           if ($before -ne $after -or [int]$after -eq 0) { throw 'Restore did not bring the data back' }
           & "$env:PKG\deploy\windows\update.ps1"

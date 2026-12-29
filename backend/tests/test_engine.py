@@ -157,6 +157,12 @@ def test_infeasible_plan_names_the_cause():
     assert "supply" in res["explanation"].lower()
 
 
+def test_small_demand_still_gets_one_minimum_turn():
+    c = [ServiceCanal("M", 5000, 1, 0.5, 0.95, [("M", 1.0)], 0)]
+    k = solve(c, [1.0] * 10, {"M": 0.5}, Params(days=10))["canals"][0]
+    assert k["days_open"] == 2 and k["unmet_m3"] == 0 and k["excess_m3"] == pytest.approx(0.3 * 2 * DAY * 0.95 - 5100, rel=0.01)
+
+
 def test_one_canal_hand_check():
     c = [ServiceCanal("M", DAY, 1, 1.0, 1.0, [("M", 1.0)], 0)]
     res = solve(c, [1.0], {"M": 1.0}, Params(days=1, min_open_run_days=1))
