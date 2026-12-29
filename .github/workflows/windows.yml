@@ -79,7 +79,7 @@ jobs:
           choco install urlrewrite iis-arr -y --no-progress | Select-Object -Last 3
           $c = New-SelfSignedCertificate -DnsName dss.test -CertStoreLocation Cert:\LocalMachine\My
           Add-Content "$env:windir\System32\drivers\etc\hosts" "`r`n127.0.0.1 dss.test"
-          Export-Certificate $c -FilePath "$env:RUNNER_TEMP\dss.cer" | Out-Null
+          Export-Certificate -Cert $c -FilePath "$env:RUNNER_TEMP\dss.cer" | Out-Null
           Import-Certificate "$env:RUNNER_TEMP\dss.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
           & "$env:PKG\deploy\windows\configure-iis.ps1" -HostName dss.test -CertThumbprint $c.Thumbprint
           $r = Invoke-WebRequest https://dss.test/ -UseBasicParsing
