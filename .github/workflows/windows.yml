@@ -1,0 +1,132 @@
+name: Windows build and install test
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write  # only the tagged run uses it, to attach the package to the release
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      PGPASSWORD: root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/requirements*.txt }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+
+      - name: Start PostgreSQL and add PostGIS
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $svc = Get-Service 'postgresql*' | Select-Object -First 1
+          Set-Service $svc.Name -StartupType Manual; Start-Service $svc.Name
+          $major = $env:PGROOT -replace '.*\\(\d+)$', '$1'
+          "PostgreSQL $major at $env:PGROOT"
+          $page = (Invoke-WebRequest "https://download.osgeo.org/postgis/windows/pg$major/" -UseBasicParsing).Content
+          $zip = [regex]::Matches($page, 'postgis-bundle-pg\d+-[\d.]+x64\.zip') | ForEach-Object Value | Sort-Object -Unique | Sort-Object { [version]($_ -replace '.*-([\d.]+)x64\.zip', '$1') } | Select-Object -Last 1
+          "Using $zip"
+          Invoke-WebRequest "https://download.osgeo.org/postgis/windows/pg$major/$zip" -OutFile "$env:RUNNER_TEMP\postgis.zip" -UseBasicParsing
+          Expand-Archive "$env:RUNNER_TEMP\postgis.zip" "$env:RUNNER_TEMP\postgis"
+          $d = Get-ChildItem "$env:RUNNER_TEMP\postgis" -Directory | Select-Object -First 1
+          foreach ($x in 'bin', 'lib', 'share') { Copy-Item "$($d.FullName)\$x\*" "$env:PGROOT\$x" -Recurse -Force }
+          & "$env:PGROOT\bin\createdb.exe" -U postgres -h 127.0.0.1 idss_test
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Run the test suite on Windows
+        env:
+          IDSS_TEST_DATABASE_URL: postgresql+psycopg://postgres:root@127.0.0.1:5432/idss_test
+        working-directory: backend
+        run: |
+          python -m pip install -q -r requirements-dev.txt
+          python -m pytest -q
+
+      - name: Build the offline package
+        shell: powershell
+        run: .\deploy\windows\build-package.ps1
+
+      - name: Install from the package, as a client would
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive (Get-Item out\*.zip).FullName C:\package
+          $p = (Get-ChildItem C:\package -Directory)[0].FullName
+          "PKG=$p" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $pg = ConvertTo-SecureString 'root' -AsPlainText -Force
+          $ad = ConvertTo-SecureString 'Ci-Admin-Test-2026' -AsPlainText -Force
+          & "$p\deploy\windows\install.ps1" -WithDemoData -PythonExe (Get-Command python).Source -PgBin "$env:PGROOT\bin" -PgSuperPassword $pg -AdminPassword $ad -Workers 2
+          Get-CimInstance Win32_Service -Filter "Name like 'IrrigationDSS%'" | Format-Table Name, State, StartName
+
+      - name: Use the installed portal
+        run: python deploy/windows/ci_smoke.py http://127.0.0.1:8080 C:\IrrigationDSS\demo-users.txt
+
+      - name: Publish through IIS with HTTPS
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install urlrewrite iis-arr -y --no-progress | Select-Object -Last 3
+          $c = New-SelfSignedCertificate -DnsName dss.test -CertStoreLocation Cert:\LocalMachine\My
+          Add-Content "$env:windir\System32\drivers\etc\hosts" "`r`n127.0.0.1 dss.test"
+          Export-Certificate $c -FilePath "$env:RUNNER_TEMP\dss.cer" | Out-Null
+          Import-Certificate "$env:RUNNER_TEMP\dss.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+          & "$env:PKG\deploy\windows\configure-iis.ps1" -HostName dss.test -CertThumbprint $c.Thumbprint
+          $r = Invoke-WebRequest https://dss.test/ -UseBasicParsing
+          if ($r.StatusCode -ne 200 -or $r.Content -notmatch 'id="root"') { throw 'IIS did not serve the portal' }
+          if (-not $r.Headers['Strict-Transport-Security']) { throw 'HSTS header is missing' }
+          $h = (Invoke-RestMethod https://dss.test/api/health).status
+          "IIS health: $h"
+          & certutil.exe -encode "$env:RUNNER_TEMP\dss.cer" "$env:RUNNER_TEMP\dss.pem" | Out-Null
+
+      - name: Use the portal through IIS
+        run: python deploy/windows/ci_smoke.py https://dss.test C:\IrrigationDSS\demo-users.txt --ca "$env:RUNNER_TEMP\dss.pem"
+
+      - name: Back up, change data, restore, update
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pg = ConvertTo-SecureString 'root' -AsPlainText -Force
+          $psql = "$env:PGROOT\bin\psql.exe"
+          & "$env:PKG\deploy\windows\backup.ps1"
+          $b = (Get-ChildItem C:\IrrigationDSS\backups -Directory | Sort-Object Name | Select-Object -Last 1).FullName
+          $before = & $psql -h 127.0.0.1 -U postgres -d idss -Atc 'select count(*) from gauge_reading'
+          & $psql -h 127.0.0.1 -U postgres -d idss -qc 'delete from gauge_reading'
+          & "$env:PKG\deploy\windows\restore.ps1" -BackupDir $b -PgSuperPassword $pg -Force
+          $after = & $psql -h 127.0.0.1 -U postgres -d idss -Atc 'select count(*) from gauge_reading'
+          "Gauge readings before $before, after restore $after"
+          if ($before -ne $after -or [int]$after -eq 0) { throw 'Restore did not bring the data back' }
+          & "$env:PKG\deploy\windows\update.ps1"
+          Restart-Service IrrigationDSS-Web, IrrigationDSS-Worker
+          & "$env:PKG\deploy\windows\uninstall.ps1"
+          if (Get-Service 'IrrigationDSS*') { throw 'Services were not removed' }
+
+      - name: Show logs
+        if: failure()
+        shell: powershell
+        run: Get-ChildItem C:\IrrigationDSS\logs -ErrorAction SilentlyContinue | ForEach-Object { "==== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-package
+          path: |
+            out/*.zip
+            out/*.sha256
+          compression-level: 0
+          retention-days: 30
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/*.zip out/*.sha256 --title "Irrigation DSS $GITHUB_REF_NAME" --notes-file docs/RELEASE_NOTES.md
