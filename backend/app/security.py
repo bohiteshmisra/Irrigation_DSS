@@ -88,7 +88,10 @@ def _load(request: Request, db: Session) -> Ctx:
     token = request.cookies.get(COOKIE)
     if not token:
         raise HTTPException(401, "Sign in required")
-    s = db.get(UserSession, token_hash(token))
+    hit = db.execute(select(UserSession, User, IrrigationUnit).join(User, User.id == UserSession.user_id)
+                     .join(IrrigationUnit, IrrigationUnit.id == User.unit_id)
+                     .where(UserSession.token_hash == token_hash(token))).first()
+    s, user, unit = hit or (None, None, None)
     t = now()
     cfg = settings()
     if (not s or t - s.last_seen > timedelta(minutes=cfg.session_idle_minutes)
@@ -100,10 +103,8 @@ def _load(request: Request, db: Session) -> Ctx:
     if t - s.last_seen > timedelta(seconds=60):
         s.last_seen = t
         db.commit()
-    user = db.get(User, s.user_id)
-    if not user or not user.active:
+    if not user.active:
         raise HTTPException(401, "Account disabled")
-    unit = db.get(IrrigationUnit, user.unit_id)
     # give the connection back before the endpoint is scheduled; holding it here can starve the pool under load
     db.commit()
     return Ctx(user, unit.path, unit.name_en, ROLES[user.role], s)

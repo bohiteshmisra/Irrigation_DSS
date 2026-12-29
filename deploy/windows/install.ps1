@@ -49,7 +49,7 @@ Assert-Package $src
 if (-not $PgSuperPassword) { $PgSuperPassword = Read-Host "Password of the PostgreSQL user $PgSuperUser" -AsSecureString }
 if (-not $AdminPassword) { $AdminPassword = Read-Host "New password for the portal administrator '$AdminUser' (12+ characters)" -AsSecureString }
 $pw = Plain $AdminPassword
-$kinds = @($pw -cmatch '[a-z]', $pw -cmatch '[A-Z]', $pw -match '\d', $pw -match '[^a-zA-Z0-9]') | Where-Object { $_ }
+$kinds = @(($pw -cmatch '[a-z]'), ($pw -cmatch '[A-Z]'), ($pw -match '\d'), ($pw -match '[^a-zA-Z0-9]')) | Where-Object { $_ }
 if ($pw.Length -lt 12 -or @($kinds).Count -lt 3 -or $pw.ToLower().Contains($AdminUser.ToLower())) {
     throw 'The administrator password needs 12 or more characters and three of: lower case, upper case, digit, symbol. It must not contain the user name.' }
 # from here on the script makes changes, so say how to start again if a later step fails
