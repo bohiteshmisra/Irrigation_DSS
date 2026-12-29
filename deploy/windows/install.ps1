@@ -85,7 +85,8 @@ $mfa = if ($WithDemoData -and -not $RequireMfa) { 'false' } else { 'true' }
 $lines = @(
     "IDSS_DATABASE_URL=postgresql+psycopg://${role}:${dbPass}@${PgHost}:${PgPort}/${DbName}",
     "IDSS_SECRET_KEY=$key", "IDSS_DATA_DIR=$InstallDir\data", "IDSS_FRONTEND_DIR=$app\frontend\dist",
-    "IDSS_COOKIE_SECURE=$(if ($ConfigureIIS) { 'true' } else { 'false' })", "IDSS_REQUIRE_MFA=$mfa", "IDSS_ASSISTANT_ENABLED=true",
+    "IDSS_COOKIE_SECURE=$(if ($ConfigureIIS) { 'true' } else { 'false' })", "IDSS_REQUIRE_MFA=$mfa",
+    "IDSS_DB_POOL_SIZE=$([Math]::Max(3, [Math]::Floor(80 / $Workers)))", "IDSS_ASSISTANT_ENABLED=true",
     '# Optional raster map background approved by the department, for example https://maps.example.gov.in/{z}/{x}/{y}.png', 'IDSS_BASEMAP_URL=',
     '# Used by the scripts in deploy\windows', "DSS_PORT=$Port", "DSS_PG_BIN=$PgBin", "DSS_PYTHON=$PythonExe")
 [IO.File]::WriteAllLines($envFile, $lines, (New-Object Text.UTF8Encoding($false)))

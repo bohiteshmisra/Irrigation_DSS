@@ -13,6 +13,7 @@ class Settings(BaseSettings):
         env_prefix="IDSS_", env_file=os.environ.get("IDSS_ENV_FILE", str(ROOT / ".env")), extra="ignore"
     )
     database_url: str = "postgresql+psycopg://idss:idss@127.0.0.1:5432/idss"
+    db_pool_size: int = 20  # connections per web process; keep processes x this below max_connections
     secret_key: str = ""  # Fernet key; install.ps1 generates one
     data_dir: Path = ROOT / "data"
     frontend_dir: Path = ROOT / "frontend" / "dist"

@@ -7,7 +7,7 @@ const TOP = ["TAIL_FEED", "SUPPLY_DEMAND", "CONVEYANCE", "EQUITY", "GW_CHANGE", 
 export default function Overview() {
   const { t, i18n } = useTranslation(); const nm = useName(); const { me, meta } = useMe();
   const units = useApi("/units"); const [unit, setUnit] = useState(me.unit.id);
-  const kpi = useApi(`/kpi?kind=10day&unit_id=${unit}`); const reaches = useApi("/canals/reaches"); const alerts = useApi("/alerts?limit=300");
+  const kpi = useApi(`/kpi?kind=10day&unit_id=${unit}&codes=${TOP.join(",")}`); const reaches = useApi("/canals/reaches"); const alerts = useApi("/alerts?limit=300");
   const paths: Record<number, string> = Object.fromEntries((units.data ?? []).map((u: any) => [u.id, u.path]));
   const inside = (id: number) => !paths[unit] || (paths[id] ?? "").startsWith(paths[unit]);
   const [sel, setSel] = useState<number | null>(null);

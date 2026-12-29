@@ -69,7 +69,7 @@ HANDLERS = {"alerts": job_alerts, "train_model": job_train, "classify_crops": jo
 def run_next() -> bool:
     """Claim and run one job. Safe with several workers (SKIP LOCKED)."""
     with SessionLocal() as db:
-        j = db.scalar(select(Job).where(Job.status == "queued", Job.run_after <= now()).order_by(Job.id).limit(1)
+        j = db.scalar(select(Job).where(Job.status == "queued", Job.run_after <= func.now()).order_by(Job.id).limit(1)
                       .with_for_update(skip_locked=True))
         if not j:
             return False

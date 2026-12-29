@@ -29,19 +29,21 @@ def status_of(d: KpiDefinition, v: float | None) -> str:
     return "met" if (v >= d.target if d.higher_is_better else v <= d.target) else "missed"
 
 
-def kpi_rows(db: Session, unit: IrrigationUnit, a: date, b: date) -> list[dict]:
+def kpi_rows(db: Session, unit: IrrigationUnit, a: date, b: date, codes: set[str] | None = None) -> list[dict]:
     out = []
     for d in db.scalars(select(KpiDefinition).order_by(KpiDefinition.code)):
+        if codes and d.code not in codes:
+            continue
         v = compute(db, d.code, unit, a, b)
         out.append({**row(d), **v, "status": status_of(d, v["value"])})
     return out
 
 
 @r.get("")
-def kpis(unit_id: int | None = None, kind: str = "10day", c: Ctx = Depends(need("view")), db: Session = Depends(get_db)):
+def kpis(unit_id: int | None = None, kind: str = "10day", codes: str = "", c: Ctx = Depends(need("view")), db: Session = Depends(get_db)):
     unit = in_scope(db, unit_id, c)
     a, b = period(kind, date.today())
-    return {"unit": row(unit), "start": a.isoformat(), "end": b.isoformat(), "rows": kpi_rows(db, unit, a, b),
+    return {"unit": row(unit), "start": a.isoformat(), "end": b.isoformat(), "rows": kpi_rows(db, unit, a, b, set(filter(None, codes.split(",")))),
             "is_synthetic": has_demo(db)}
 
 
